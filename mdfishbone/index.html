@@ -9,6 +9,8 @@
   * { box-sizing: border-box; }
   body { margin:0; padding:16px 20px 40px; font:13px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; color:#222; background:#fafbfc; }
   h1 { font-size:20px; margin:0 0 6px; }
+  h1 a { color:inherit; text-decoration:none; }
+  h1 a:hover { text-decoration:underline; }
   .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:14px; color:#555; }
   .bar button { border:1px solid #adb5bd; background:#fff; padding:3px 10px; border-radius:12px; cursor:pointer; font-size:12px; }
   .bar button.on { background:var(--bone); color:#fff; border-color:var(--bone); }
@@ -31,8 +33,8 @@
   .chip.todo { background:var(--todo); border-color:var(--todo-b); }
   .chip.plain { background:#e7ecff; border-color:#748ffc; }
   .chip.plain:hover { background:#d0daff; }
-  .lv a { color:#fff; text-decoration:none; }
-  .lv a:hover { text-decoration:underline; }
+  .lv a, .head a { color:#fff; text-decoration:none; }
+  .lv a:hover, .head a:hover { text-decoration:underline; }
   .gname a { color:#1c2f7a; text-decoration:none; }
   .gname a:hover { text-decoration:underline; }
   .head { position:absolute; left:6px; top:14px; white-space:nowrap; background:var(--bone); color:#fff; font-weight:bold; padding:10px 16px; border-radius:30px 30px 8px 8px; z-index:2; text-align:center; }
@@ -63,6 +65,7 @@
 
 <script>
 let DOC_TITLE = "";
+let DOC_HREF = null; // 标题写成 [文字](url) 时，鱼头和页面标题可以点击
 const BASE = (new URLSearchParams(location.search).get("base") || "").trim(); // ?base=: 补全 md 里以 / 开头的链接
 let LEVELS = [];
 let SLANT = 1; // 骨从主脊向右下斜出
@@ -91,23 +94,23 @@ function parseTree(md) {
 
 function parse(md) {
   TREE = !/^## /m.test(md) && !/^\s*- \[[ xX]\]\s/m.test(md);
-  if (TREE) { DOC_TITLE = ""; return parseTree(md); }
-  const levels = []; let cur = null, grp = null, parent = null; DOC_TITLE = "";
+  if (TREE) { DOC_TITLE = ""; DOC_HREF = null; return parseTree(md); }
+  const levels = []; let cur = null, grp = null, parent = null; DOC_TITLE = ""; DOC_HREF = null;
   for (const line of md.split(/\r?\n/)) {
-    if (!DOC_TITLE && /^# /.test(line)) { DOC_TITLE = line.slice(2).trim(); continue; }
-    if (/^## /.test(line)) { cur = { title: line.slice(3).trim(), groups: [] }; levels.push(cur); grp = parent = null; continue; }
+    if (!DOC_TITLE && /^# /.test(line)) { const n = parseNode(line.slice(2).trim()); DOC_TITLE = n.text; DOC_HREF = n.href; continue; }
+    if (/^## /.test(line)) { const n = parseNode(line.slice(3).trim()); cur = { title: n.text, href: n.href, groups: [] }; levels.push(cur); grp = parent = null; continue; }
     if (!cur) continue;
     const m = line.match(/^(\s*)- (\[([ xX])\]\s+)?(.*)$/);
     if (!m) continue;
     const depth = Math.floor(m[1].length / 2), isItem = !!m[2], text = m[4].trim();
     if (!isItem) {
-      if (depth === 0) { grp = { name: text, items: [] }; parent = grp; }
-      else { grp = { name: (parent ? parent.name + " / " : "") + text, items: [] }; }
+      const n = parseNode(text);
+      if (depth === 0) { grp = { name: n.text, href: n.href, items: [] }; parent = grp; }
+      else { grp = { name: (parent ? parent.name + " / " : "") + n.text, href: n.href, items: [] }; }
       cur.groups.push(grp);
     } else if (grp) {
-      const lm = text.match(/^\[(.+?)\]\((.+?)\)$/);
-      const item = { done: m[3].toLowerCase() === "x", text: lm ? lm[1] : text, href: null };
-      if (lm) item.href = lm[2].startsWith("/") ? (BASE + lm[2]) : lm[2];
+      const n = parseNode(text);
+      const item = { done: m[3].toLowerCase() === "x", text: n.text, href: n.href };
       grp.items.push(item);
     }
   }
@@ -153,7 +156,9 @@ function render() {
     });
     slot.appendChild(block); board.appendChild(slot); slots.push({ slot, block, d, t });
   });
-  const head = el("div", "head", DOC_TITLE || "end"); board.appendChild(head);
+  const head = el("div", "head");
+  if (DOC_HREF) { const a = el("a", "", DOC_TITLE); a.href = DOC_HREF; a.target = "_blank"; head.appendChild(a); } else head.textContent = DOC_TITLE || "end";
+  board.appendChild(head);
   document.getElementById("lgdone").textContent = "已创建 " + totalDone;
   document.getElementById("lgtodo").textContent = "未创建 " + totalTodo;
   document.getElementById("lgdone").parentNode.style.display = TREE ? "none" : "";
@@ -227,7 +232,8 @@ function load(md, name) {
   LEVELS = parse(md);
   // 树模式的 md 通常没有 "# 标题": 用文件名 (去掉路径和 .md) 作标题
   if (TREE && !DOC_TITLE && name) DOC_TITLE = decodeURIComponent(String(name).split(/[\\/?#]/).filter(Boolean).pop() || "").replace(/\.md$/i, "");
-  document.getElementById("title").textContent = DOC_TITLE;
+  const h1 = document.getElementById("title"); h1.textContent = "";
+  if (DOC_HREF) { const a = el("a", "", DOC_TITLE); a.href = DOC_HREF; a.target = "_blank"; h1.appendChild(a); } else h1.textContent = DOC_TITLE;
   document.title = DOC_TITLE || "mdfishbone";
   document.getElementById("msg").textContent = LEVELS.length ? (name || "md") : "没有解析到任何层次，请检查 md 格式 (需要「## 」标题加复选清单，或纯嵌套列表)";
   render();
