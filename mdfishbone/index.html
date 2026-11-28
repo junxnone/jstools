@@ -12,6 +12,9 @@
   h1 a { color:inherit; text-decoration:none; }
   h1 a:hover { text-decoration:underline; }
   .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:14px; color:#555; }
+  /* 手机上：当前 md 的地址很长又没有空格，不换行会把整页撑宽出现横向滚动；允许在任意位置折行，并让弹性项可以收缩 */
+  .bar > div { min-width:0; }
+  #msg, .hint { overflow-wrap:anywhere; min-width:0; }
   .bar button { border:1px solid #adb5bd; background:#fff; padding:3px 10px; border-radius:12px; cursor:pointer; font-size:12px; }
   .bar button.on { background:var(--bone); color:#fff; border-color:var(--bone); }
   .lg { display:inline-block; padding:0 8px; border-radius:10px; border:1px solid; font-size:12px; }
