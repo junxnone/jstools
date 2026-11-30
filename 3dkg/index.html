@@ -169,8 +169,7 @@
           clearTimeout(timer);
           doubleclick = false;
           //double click
-          let nodenum = Graph.graphData().nodes.length
-          Graph.cameraPosition({ x: 0, y: 0, z: Math.cbrt(nodenum) * 170 }, { x: 0, y: 0, z: 0 }, 2000)
+          fitView(1000)
         }
       })
       .onNodeDragEnd(node => {
@@ -361,6 +360,15 @@
     window.addEventListener("resize", fitCanvas);
     document.addEventListener("fullscreenchange", fitCanvas);
     fitCanvas();
+
+    // 默认视角：把当前可见的节点全部放进视野并尽量放大；布局还在展开时多适配几次，用户一动手（拖动 / 滚轮 / 触摸）就不再自动调整
+    // 双击空白处复位也用同样的适配
+    const fitView = (ms) => Graph.zoomToFit(ms, 30, (n) => n.visible !== false);
+    let touched = false;
+    ["pointerdown", "wheel", "touchstart"].forEach((e) => document.addEventListener(e, () => { touched = true; }, { passive: true }));
+    const autoFit = () => { if (!touched) fitView(600); };
+    [1500, 4000, 9000].forEach((t) => setTimeout(autoFit, t));
+    Graph.onEngineStop(autoFit);
 
   </script>
   <div class="search">
