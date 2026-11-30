@@ -416,12 +416,17 @@
 
 
     // ---- 3D RoadMap 模式：把 RoadMap 的 KG 排成 3D 鱼骨 ----
-    // 主脊沿 x 轴：根节点是鱼头；章节（一级）按奇偶交替挂在主脊上方 / 下方（共用同一段主脊，每隔一个再错开一点深度）；
-    // 每个章节下的主题分组沿 x 方向并排，分组的条目沿肋骨方向一格一格向外排开。
+    // 鱼头 = 根节点（左），主脊沿 +x 伸向鱼尾；每个章节是一根肋骨，从主脊向斜后方 45° 伸出，
+    // 奇偶章节交替在主脊上方 / 下方（共用同一段主脊），每段再在深度（z）上错开一点，立体感更强。
+    // 肋骨尖端是章节节点；主题分组沿肋骨依次排开，每个分组的条目从它那里垂直向外一格一格排开（像小刺）。
     // 节点用 fx / fy / fz 钉住，退出时释放，回到力导向布局。
     const rmBtn = document.getElementById("rmBtn");
     let rmLines = null;
-    const GX = 130, R1 = 60, R2 = 105, ROW = 15, HEAD = 200;
+    const HEAD = 200;  // 鱼头到主脊起点的距离
+    const R1 = 40;     // 肋骨根部到第一个分组的距离
+    const GD = 150;    // 相邻分组沿肋骨的间距（x、y 方向各约 GD·0.71，大于一个标题的宽度）
+    const ROW = 14;    // 条目的行距
+    const SLOT_GAP = 60;
 
     function rmLayout() {
       const { nodes, links } = Graph.graphData();
@@ -435,36 +440,34 @@
       const root = nodes.find((n) => n.group === 0);
       const chapters = kids.get(root.id);
       const pin = (n, x, y, z) => { n.fx = x; n.fy = y; n.fz = z; n.x = x; n.y = y; n.z = z; };
-      const spine = [[-HEAD, 0, 0]];
+      const C = Math.SQRT1_2; // cos 45°
       const ribs = [];
       pin(root, -HEAD, 0, 0);
 
       let cursor = 0;
       for (let i = 0; i < chapters.length; i += 2) {
-        // 奇偶两个章节共用一段主脊：一个在上、一个在下
         const pair = [chapters[i], chapters[i + 1]].filter(Boolean);
-        const widths = pair.map((c) => Math.max(1, kids.get(c.id).length) * GX);
-        const w = Math.max(...widths);
-        const cx = cursor + w / 2;
-        spine.push([cx, 0, 0]);
+        const z0 = (((i / 2) % 3) - 1) * 70; // 每隔一段在深度方向错开
+        let slotW = 0;
         pair.forEach((c, k) => {
-          const side = k === 0 ? 1 : -1;
-          const tilt = (((i / 2) % 3) - 1) * 0.4; // 深度方向略微错开，让图有立体感
-          const len = Math.hypot(-0.25, 1, tilt);
-          const d = [-0.25 / len, side / len, tilt / len];
-          const at = (dist, ox) => [cx + d[0] * dist + ox, d[1] * dist, d[2] * dist];
-          const cp = at(R1, 0);
-          pin(c, ...cp);
-          ribs.push([[cx, 0, 0], cp]);
+          const side = k === 0 ? 1 : -1;        // 上 / 下
           const groups = kids.get(c.id);
+          const len = R1 + Math.max(1, groups.length) * GD;
+          const at = (dist) => [cursor + C * dist, side * C * dist, z0];
+          const tip = at(len);
+          pin(c, ...tip);
+          ribs.push([[cursor, 0, z0], tip]);
           groups.forEach((g, j) => {
-            const ox = (j - (groups.length - 1) / 2) * GX;
-            pin(g, ...at(R2, ox));
-            kids.get(g.id).forEach((it, m) => pin(it, ...at(R2 + ROW * (m + 1), ox)));
+            const gp = at(R1 + (j + 0.5) * GD);
+            pin(g, ...gp);
+            kids.get(g.id).forEach((it, m) => pin(it, gp[0], gp[1] + side * ROW * (m + 1), gp[2]));
           });
+          slotW = Math.max(slotW, C * len + 100);
         });
-        cursor += w + 40;
+        if (z0 !== 0) ribs.push([[cursor, 0, 0], [cursor, 0, z0]]); // 深度错开时，主脊到肋骨根部的短连接
+        cursor += slotW + SLOT_GAP;
       }
+      const spine = [[-HEAD, 0, 0], [Math.max(cursor, 0), 0, 0]];
       return { spine, ribs };
     }
 
