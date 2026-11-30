@@ -25,10 +25,12 @@
     }
   </style>
   <style>
+    /* 搜索框在右下角；右边留出 64px，避开嵌入页面（kg 站点）右下角的悬浮按钮列 */
     .search {
-      position: absolute;
-      top: 1px;
-      left: 1px;
+      position: fixed;
+      right: 64px;
+      bottom: 8px;
+      z-index: 10;
     }
 
     .search-input-text {
@@ -293,7 +295,7 @@
     }
     function tempAlert(msg, duration) {
       var el = document.createElement("div");
-      el.setAttribute("style", "position:absolute;top:3px;left:103px;font-size: 16px;color:red;background-color:transparent;");
+      el.setAttribute("style", "position:fixed;right:64px;bottom:42px;z-index:10;font-size: 16px;color:red;background-color:transparent;");
       el.innerHTML = msg;
       setTimeout(function () {
         el.parentNode.removeChild(el);
