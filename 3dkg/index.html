@@ -25,10 +25,10 @@
     }
   </style>
   <style>
-    /* 搜索框在右下角；右边留出 64px，避开嵌入页面（kg 站点）右下角的悬浮按钮列 */
+    /* 搜索框固定在 iframe 右下角：距右边 8px、距下边 8px */
     .search {
       position: fixed;
-      right: 64px;
+      right: 8px;
       bottom: 8px;
       z-index: 10;
     }
@@ -294,7 +294,7 @@
     }
     function tempAlert(msg, duration) {
       var el = document.createElement("div");
-      el.setAttribute("style", "position:fixed;right:64px;bottom:42px;z-index:10;font-size: 16px;color:red;background-color:transparent;");
+      el.setAttribute("style", "position:fixed;right:8px;bottom:42px;z-index:10;font-size: 16px;color:red;background-color:transparent;");
       el.innerHTML = msg;
       setTimeout(function () {
         el.parentNode.removeChild(el);
@@ -363,7 +363,18 @@
 
     // 默认视角：把当前可见的节点全部放进视野并尽量放大；布局还在展开时多适配几次，用户一动手（拖动 / 滚轮 / 触摸）就不再自动调整
     // 双击空白处复位也用同样的适配
-    const fitView = (ms) => Graph.zoomToFit(ms, 30, (n) => n.visible !== false);
+    // 自己按可见节点的包围盒算相机位置（沿 +z 看向包围盒中心）：宽、高都刚好放进视野，再留 12% 边距
+    const fitView = (ms) => {
+      const ns = Graph.graphData().nodes.filter((n) => n.visible !== false && isFinite(n.x) && isFinite(n.y) && isFinite(n.z));
+      if (!ns.length) return;
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      ns.forEach((n) => { [n.x, n.y, n.z].forEach((v, i) => { if (v < lo[i]) lo[i] = v; if (v > hi[i]) hi[i] = v; }); });
+      const c = lo.map((v, i) => (v + hi[i]) / 2);
+      const hw = (hi[0] - lo[0]) / 2 + 20, hh = (hi[1] - lo[1]) / 2 + 20, hd = (hi[2] - lo[2]) / 2;
+      const tanV = Math.tan(Graph.camera().fov * Math.PI / 360), tanH = tanV * (window.innerWidth / window.innerHeight);
+      const dist = (Math.max(hh / tanV, hw / tanH) + hd) * 1.12;
+      Graph.cameraPosition({ x: c[0], y: c[1], z: c[2] + dist }, { x: c[0], y: c[1], z: c[2] }, ms);
+    };
     let touched = false;
     ["pointerdown", "wheel", "touchstart"].forEach((e) => document.addEventListener(e, () => { touched = true; }, { passive: true }));
     const autoFit = () => { if (!touched) fitView(600); };
