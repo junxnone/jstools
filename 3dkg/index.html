@@ -87,6 +87,7 @@
     var sData = {};
 
     var doubleclick = false;
+    var lastNodeAt = 0; // 最近一次点到节点的时间，用来区分「双击节点」和「双击空白处」
     var timer;
     window.addEventListener("dblclick", event => { doubleclick = true; })
     //setInterval(myTimer, 100);
@@ -144,6 +145,7 @@
       })
       //.onNodeClick(node => window.open(node.url))
       .onNodeClick(node => {
+        lastNodeAt = Date.now();
         clearTimeout(timer);
         timer = setTimeout(function () {
           //single click
@@ -168,8 +170,7 @@
         if (doubleclick) {
           clearTimeout(timer);
           doubleclick = false;
-          //double click
-          fitView(1000)
+          //double click（复位见下面 window 的 dblclick 处理，不依赖这里的点击顺序）
         }
       })
       .onNodeDragEnd(node => {
@@ -380,6 +381,14 @@
     const autoFit = () => { if (!touched) fitView(600); };
     [1500, 4000, 9000].forEach((t) => setTimeout(autoFit, t));
     Graph.onEngineStop(autoFit);
+
+    // 双击空白处：复位到「全部可见节点」的视图。
+    // dblclick 在两次 click 之后才触发，而且 3d-force-graph 的背景点击回调没有「双击」信息，所以这里直接监听画布的 dblclick：
+    // 稍等一下，如果这期间没有点到节点（lastNodeAt 没更新），就是双击空白处
+    window.addEventListener("dblclick", (ev) => {
+      if (!ev.target || ev.target.tagName !== "CANVAS") return;
+      setTimeout(() => { if (Date.now() - lastNodeAt > 600) fitView(1000); }, 80);
+    });
 
   </script>
   <div class="search">
