@@ -356,6 +356,12 @@
     bloomPass.threshold = 0.1;
     Graph.postProcessingComposer().addPass(bloomPass);
 
+    // 3d-force-graph 不会自己跟随窗口变化：全屏 / 旋转屏幕 / 缩放窗口后要手动改画布尺寸，否则下方和右方会留下黑边
+    const fitCanvas = () => Graph.width(window.innerWidth).height(window.innerHeight);
+    window.addEventListener("resize", fitCanvas);
+    document.addEventListener("fullscreenchange", fitCanvas);
+    fitCanvas();
+
   </script>
   <div class="search">
     <form onsubmit="searchtnode();return false">
