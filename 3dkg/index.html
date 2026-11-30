@@ -31,6 +31,25 @@
       right: 8px;
       bottom: 8px;
       z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    #rmBtn {
+      border: 0;
+      border-radius: 5px;
+      height: 25px;
+      padding: 0 10px;
+      font-size: 12px;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.85);
+      color: #222;
+    }
+
+    #rmBtn[hidden] {
+      display: none;
     }
 
     .search-input-text {
@@ -88,6 +107,9 @@
 
     var doubleclick = false;
     var lastNodeAt = 0; // 最近一次点到节点的时间，用来区分「双击节点」和「双击空白处」
+    // 3D RoadMap 模式：连到根节点的树边（根→章节）不画，改由鱼骨的主脊 / 肋骨线代替
+    var rmMode = false;
+    function linkVis(link) { return link.source.visible && link.target.visible && !(rmMode && link.source.group === 0); }
     var timer;
     window.addEventListener("dblclick", event => { doubleclick = true; })
     //setInterval(myTimer, 100);
@@ -168,7 +190,7 @@
           update_visible(node);
           node.visible = true;
           Graph.nodeVisibility(node => node.visible)
-            .linkVisibility(link => link.source.visible && link.target.visible)
+            .linkVisibility(linkVis)
         }
       })
       .onBackgroundClick(node => {
@@ -346,18 +368,19 @@
       update_visible(node);
       node.visible = true;
       Graph.nodeVisibility(node => node.visible)
-        .linkVisibility(link => link.source.visible && link.target.visible)
+        .linkVisibility(linkVis)
         setTimeout(function () {
           //single click
           node.expand = !node.expand;
           update_visible(node);
           node.visible = true;
           Graph.nodeVisibility(node => node.visible)
-            .linkVisibility(link => link.source.visible && link.target.visible)
+            .linkVisibility(linkVis)
         }, 2000)
     }
   </script>
   <script type="module">
+    import * as THREE from 'three';
     import { UnrealBloomPass } from 'https://unpkg.com/three@0.163.0/examples/jsm/postprocessing/UnrealBloomPass.js';
     const bloomPass = new UnrealBloomPass();
     bloomPass.strength = 3;
@@ -391,6 +414,89 @@
     [1500, 4000, 9000].forEach((t) => setTimeout(autoFit, t));
     Graph.onEngineStop(autoFit);
 
+
+    // ---- 3D RoadMap 模式：把 RoadMap 的 KG 排成 3D 鱼骨 ----
+    // 主脊沿 x 轴：根节点是鱼头；章节（一级）按奇偶交替挂在主脊上方 / 下方（共用同一段主脊，每隔一个再错开一点深度）；
+    // 每个章节下的主题分组沿 x 方向并排，分组的条目沿肋骨方向一格一格向外排开。
+    // 节点用 fx / fy / fz 钉住，退出时释放，回到力导向布局。
+    const rmBtn = document.getElementById("rmBtn");
+    let rmLines = null;
+    const GX = 130, R1 = 60, R2 = 105, ROW = 15, HEAD = 200;
+
+    function rmLayout() {
+      const { nodes, links } = Graph.graphData();
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      const kids = new Map(nodes.map((n) => [n.id, []]));
+      links.forEach((l) => {
+        const s = typeof l.source === "object" ? l.source : byId.get(l.source);
+        const t = typeof l.target === "object" ? l.target : byId.get(l.target);
+        if (s && t) kids.get(s.id).push(t);
+      });
+      const root = nodes.find((n) => n.group === 0);
+      const chapters = kids.get(root.id);
+      const pin = (n, x, y, z) => { n.fx = x; n.fy = y; n.fz = z; n.x = x; n.y = y; n.z = z; };
+      const spine = [[-HEAD, 0, 0]];
+      const ribs = [];
+      pin(root, -HEAD, 0, 0);
+
+      let cursor = 0;
+      for (let i = 0; i < chapters.length; i += 2) {
+        // 奇偶两个章节共用一段主脊：一个在上、一个在下
+        const pair = [chapters[i], chapters[i + 1]].filter(Boolean);
+        const widths = pair.map((c) => Math.max(1, kids.get(c.id).length) * GX);
+        const w = Math.max(...widths);
+        const cx = cursor + w / 2;
+        spine.push([cx, 0, 0]);
+        pair.forEach((c, k) => {
+          const side = k === 0 ? 1 : -1;
+          const tilt = (((i / 2) % 3) - 1) * 0.4; // 深度方向略微错开，让图有立体感
+          const len = Math.hypot(-0.25, 1, tilt);
+          const d = [-0.25 / len, side / len, tilt / len];
+          const at = (dist, ox) => [cx + d[0] * dist + ox, d[1] * dist, d[2] * dist];
+          const cp = at(R1, 0);
+          pin(c, ...cp);
+          ribs.push([[cx, 0, 0], cp]);
+          const groups = kids.get(c.id);
+          groups.forEach((g, j) => {
+            const ox = (j - (groups.length - 1) / 2) * GX;
+            pin(g, ...at(R2, ox));
+            kids.get(g.id).forEach((it, m) => pin(it, ...at(R2 + ROW * (m + 1), ox)));
+          });
+        });
+        cursor += w + 40;
+      }
+      return { spine, ribs };
+    }
+
+    function rmDraw({ spine, ribs }) {
+      const pts = [];
+      for (let i = 0; i + 1 < spine.length; i++) pts.push(new THREE.Vector3(...spine[i]), new THREE.Vector3(...spine[i + 1]));
+      ribs.forEach(([a, b]) => pts.push(new THREE.Vector3(...a), new THREE.Vector3(...b)));
+      const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x4c6ef5 }));
+      Graph.scene().add(lines);
+      return lines;
+    }
+
+    function setRM(on) {
+      rmMode = on;
+      const nodes = Graph.graphData().nodes;
+      if (rmLines) { Graph.scene().remove(rmLines); rmLines.geometry.dispose(); rmLines = null; }
+      if (on) rmLines = rmDraw(rmLayout());
+      else nodes.forEach((n) => { n.fx = undefined; n.fy = undefined; n.fz = undefined; });
+      Graph.linkVisibility(linkVis);
+      Graph.d3ReheatSimulation();
+      rmBtn.textContent = on ? "KG" : "3D RoadMap";
+      setTimeout(() => fitView(800), on ? 300 : 2500);
+    }
+    rmBtn.addEventListener("click", () => setRM(!rmMode));
+    // 只有 RoadMap 的图（根节点带 roadmap 标记）才显示这个按钮
+    let rmTries = 0;
+    const rmWait = setInterval(() => {
+      const root = Graph.graphData().nodes.find((n) => n.group === 0);
+      if (root && root.roadmap) { rmBtn.hidden = false; clearInterval(rmWait); }
+      else if (++rmTries > 40) clearInterval(rmWait);
+    }, 500);
+
     // 双击空白处：复位到「全部可见节点」的视图。
     // dblclick 在两次 click 之后才触发，而且 3d-force-graph 的背景点击回调没有「双击」信息，所以这里直接监听画布的 dblclick：
     // 稍等一下，如果这期间没有点到节点（lastNodeAt 没更新），就是双击空白处
@@ -401,6 +507,7 @@
 
   </script>
   <div class="search">
+    <button id="rmBtn" type="button" hidden title="在 KG 图和 3D RoadMap（鱼骨）两种布局之间切换">3D RoadMap</button>
     <form onsubmit="searchtnode();return false">
       <input class="search-input-text" id="searchBox" type="text" placeholder="Search..." />
     </form>
