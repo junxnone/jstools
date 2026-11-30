@@ -416,9 +416,9 @@
 
 
     // ---- 3D RoadMap 模式：把 RoadMap 的 KG 排成 3D 鱼骨 ----
-    // 鱼头 = 根节点（左），主脊沿 +x 伸向鱼尾；每个章节是一根肋骨，从主脊向斜后方 45° 伸出，
-    // 奇偶章节交替在主脊上方 / 下方（共用同一段主脊），每段再在深度（z）上错开一点，立体感更强。
-    // 肋骨尖端是章节节点；主题分组沿肋骨依次排开，每个分组的条目从它那里垂直向外一格一格排开（像小刺）。
+    // 鱼头 = 根节点（左），主脊沿 +x 伸向鱼尾；一级标题（章节）节点就在主脊上，每个章节长出一根肋骨，向斜后方 45° 生长，
+    // 第 1 个章节往上长，第 2 个往下长，交替进行；每一对再在深度（z）上错开一点，立体感更强。
+    // 主题分组沿肋骨依次排开，每个分组的条目从它那里垂直向外一格一格排开（像小刺）。
     // 节点用 fx / fy / fz 钉住，退出时释放，回到力导向布局。
     const rmBtn = document.getElementById("rmBtn");
     let rmLines = null;
@@ -427,6 +427,7 @@
     const GD = 150;    // 相邻分组沿肋骨的间距（x、y 方向各约 GD·0.71，大于一个标题的宽度）
     const ROW = 14;    // 条目的行距
     const SLOT_GAP = 60;
+    const CH_DX = 130; // 上下一对章节节点在主脊上的间距
 
     function rmLayout() {
       const { nodes, links } = Graph.graphData();
@@ -453,18 +454,18 @@
           const side = k === 0 ? 1 : -1;        // 上 / 下
           const groups = kids.get(c.id);
           const len = R1 + Math.max(1, groups.length) * GD;
-          const at = (dist) => [cursor + C * dist, side * C * dist, z0];
-          const tip = at(len);
-          pin(c, ...tip);
-          ribs.push([[cursor, 0, z0], tip]);
+          const sx = cursor + k * CH_DX;                    // 章节节点就在主脊上：第二个章节比第一个靠后 CH_DX
+          const at = (dist) => [sx + C * dist, side * C * dist, z0];
+          pin(c, sx, 0, z0);                                // 一级标题在脊骨上
+          if (z0 !== 0) ribs.push([[sx, 0, 0], [sx, 0, z0]]);   // 深度错开时，主脊到章节节点的短连接
+          ribs.push([[sx, 0, z0], at(len)]);                // 肋骨：从章节节点向上 / 向下斜后方生长
           groups.forEach((g, j) => {
             const gp = at(R1 + (j + 0.5) * GD);
             pin(g, ...gp);
             kids.get(g.id).forEach((it, m) => pin(it, gp[0], gp[1] + side * ROW * (m + 1), gp[2]));
           });
-          slotW = Math.max(slotW, C * len + 100);
+          slotW = Math.max(slotW, k * CH_DX + C * len + 100);
         });
-        if (z0 !== 0) ribs.push([[cursor, 0, 0], [cursor, 0, z0]]); // 深度错开时，主脊到肋骨根部的短连接
         cursor += slotW + SLOT_GAP;
       }
       const spine = [[-HEAD, 0, 0], [Math.max(cursor, 0), 0, 0]];
