@@ -141,6 +141,15 @@
         sprite.material.depthWrite = false; // make sprite background transparent
         sprite.color = node.textColor || node.color;
         sprite.textHeight = textHeightByLevel(node.group);
+        // node.underline（kg 站点里「RoadMap 中还没写的条目」）：在文字下方画一条同色下划线
+        // three-spritetext 把文字画在一张 canvas 上做贴图，没有下划线属性，所以直接在这张 canvas 上补一条线（必须在 color / textHeight 等设置之后画，设置器会重画整张 canvas）
+        const map = sprite.material.map, cv = map && map.image;
+        if (node.underline && cv && cv.getContext) {
+          const g = cv.getContext("2d"), fs = sprite.fontSize || 90;
+          g.fillStyle = sprite.color;
+          g.fillRect(0, cv.height - fs * 0.14, cv.width, Math.max(3, fs * 0.07));
+          map.needsUpdate = true;
+        }
         return sprite;
       })
       //.onNodeClick(node => window.open(node.url))
